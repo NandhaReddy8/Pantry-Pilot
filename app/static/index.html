@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CartCurator - Grocery Intelligence Dashboard</title>
+    <meta name="description" content="Manage your pantry inventory, Swiggy Instamart carts, Swiggy Food restaurant discovery, Dineout bookings, and receipt OCR pipelines in one gorgeous portal.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=2.0">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <span class="logo-icon">🛒</span>
+                <span class="logo-text">Cart<span>Curator</span></span>
+            </div>
+            <nav class="nav-menu">
+                <button id="nav-btn-dashboard" class="nav-item active" onclick="switchTab('dashboard')">
+                    <span class="icon">📊</span> Dashboard
+                </button>
+                <button id="nav-btn-instamart" class="nav-item" onclick="switchTab('instamart')">
+                    <span class="icon">🏬</span> Instamart
+                </button>
+                <button id="nav-btn-food" class="nav-item" onclick="switchTab('food')">
+                    <span class="icon">🍔</span> Swiggy Food
+                </button>
+                <button id="nav-btn-dineout" class="nav-item" onclick="switchTab('dineout')">
+                    <span class="icon">🍽️</span> Dineout Bookings
+                </button>
+                <button id="nav-btn-orchestrator" class="nav-item" onclick="switchTab('orchestrator')">
+                    <span class="icon">⚙️</span> Receipt Parser
+                </button>
+                <button id="nav-btn-agent" class="nav-item" onclick="switchTab('agent')">
+                    <span class="icon">🤖</span> Grocery Autopilot
+                </button>
+                <button id="nav-btn-diet" class="nav-item" onclick="switchTab('diet')">
+                    <span class="icon">🥗</span> Diet Assistant
+                </button>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-status">
+                    <p class="status-label">Access Token Status</p>
+                    <div class="token-badge" id="auth-token-badge">Checking...</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-content">
+            <!-- Header with health check status -->
+            <header class="top-header">
+                <div class="header-title">
+                    <h1 id="page-title">Pantry Dashboard</h1>
+                    <p class="subtitle" id="page-subtitle">Real-time household grocery & pantry inventory status</p>
+                </div>
+                
+                <!-- System Connections Status -->
+                <div class="system-status-container">
+                    <div class="status-indicator" id="status-postgres">
+                        <span class="status-dot"></span> PostgreSQL
+                    </div>
+                    <div class="status-indicator" id="status-redis">
+                        <span class="status-dot"></span> Redis (Docker)
+                    </div>
+                    <div class="status-indicator" id="status-qdrant">
+                        <span class="status-dot"></span> Qdrant (Docker)
+                    </div>
+                    <div class="status-indicator" id="status-ollama">
+                        <span class="status-dot"></span> Ollama (Embeddings)
+                    </div>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="content-wrapper">
+                
+                <!-- VIEW 1: DASHBOARD -->
+                <section id="view-dashboard" class="view-section active">
+                    <div class="stats-row">
+                        <div class="stat-card">
+                            <h3>Total Items</h3>
+                            <p class="stat-value" id="stats-total-items">-</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3>Due for Replenishment</h3>
+                            <p class="stat-value text-warning" id="stats-due-items">-</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3>Recent Purchases</h3>
+                            <p class="stat-value text-info" id="stats-recent-purchases">-</p>
+                        </div>
+                    </div>
+
+                    <!-- Replenishment Predictions -->
+                    <div class="card" style="margin-bottom: 20px;">
+                        <div class="card-header">
+                            <h2>Replenishment Predictions</h2>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <button class="btn btn-sm btn-secondary" onclick="syncSwiggyOrders()" id="btn-sync-orders">Sync Swiggy Orders</button>
+                                <select id="replenish-days-select" onchange="loadReplenishmentPredictions()" style="padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-glass); background: var(--bg-card); color: var(--text-primary); font-size: 13px;">
+                                    <option value="0" selected>All Items</option>
+                                    <option value="3">Due in 3 days</option>
+                                    <option value="7">Due in 7 days</option>
+                                    <option value="14">Due in 14 days</option>
+                                    <option value="30">Due in 30 days</option>
+                                </select>
+                                <button class="btn btn-sm btn-primary" onclick="addAllDueToCart()" id="btn-add-all-due" style="display: none;">Add All Due to Cart</button>
+                            </div>
+                        </div>
+                        <div id="replenishment-list" style="padding: 10px;">
+                            <p class="text-muted text-center" style="padding: 20px;">Loading predictions...</p>
+                        </div>
+                    </div>
+
+                    <div class="grid-layout">
+                        <!-- Pantry Inventory Table -->
+                        <div class="card col-span-2">
+                            <div class="card-header">
+                                <h2>Pantry Inventory Items</h2>
+                                <button id="btn-refresh-pantry" class="btn btn-sm btn-secondary" onclick="loadPantryData()">🔄 Refresh</button>
+                            </div>
+                            <div class="table-container">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Item Name</th>
+                                            <th>Category</th>
+                                            <th>Est. Cycle</th>
+                                            <th>Preferred Qty</th>
+                                            <th>Confidence</th>
+                                            <th>Next Due Date</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="pantry-table-body">
+                                        <tr><td colspan="6" class="text-center">Loading pantry items...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Recent Purchase History -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Purchase Logs</h2>
+                            </div>
+                            <div class="history-list" id="purchase-history-list">
+                                <p class="text-muted text-center" style="padding: 20px;">Loading purchases...</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 2: INSTAMART -->
+                <section id="view-instamart" class="view-section">
+                    <div class="grid-layout">
+                        <!-- Address selector and Product Search -->
+                        <div class="card col-span-2">
+                            <div class="card-header">
+                                <h2>Instamart Catalog Explorer</h2>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group col-span-2">
+                                    <label for="im-address-select">Select Delivery Address (Required)</label>
+                                    <select id="im-address-select" class="form-select">
+                                        <option value="">-- Fetching Addresses --</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>&nbsp;</label>
+                                    <button id="btn-fetch-addresses" class="btn btn-secondary w-full" onclick="fetchAddresses()">🔄 Reload Addresses</button>
+                                </div>
+                            </div>
+                            
+                            <hr class="divider">
+                            
+                            <div class="form-row">
+                                <div class="form-group col-span-2">
+                                    <label for="im-search-input">Search Groceries</label>
+                                    <div style="display: flex; gap: 8px; align-items: center;">
+                                        <input type="text" id="im-search-input" class="form-input" style="flex-grow: 1;" placeholder="e.g. Organic Milk, Eggs, Bread..." onkeydown="if(event.key === 'Enter') searchInstamart()">
+                                        <button id="btn-im-voice" class="btn btn-secondary" onclick="toggleSearchVoice('im-search-input', 'btn-im-voice')" style="padding: 10px;" title="Voice Search">🎙️</button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>&nbsp;</label>
+                                    <button id="btn-im-search" class="btn btn-primary w-full" onclick="searchInstamart()">🔍 Search Catalog</button>
+                                </div>
+                            </div>
+
+                            <div class="search-results-wrapper">
+                                <h3>Results</h3>
+                                <div id="im-search-results" class="product-grid">
+                                    <p class="text-muted">Perform a search to see Instamart items.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Live Instamart Cart -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Instamart Cart</h2>
+                                <button id="btn-clear-cart" class="btn btn-sm btn-danger" onclick="clearCart()">🗑️ Clear</button>
+                            </div>
+                            <div class="cart-container" id="im-cart-container">
+                                <p class="text-muted text-center" style="padding: 20px;">Cart is empty.</p>
+                            </div>
+                            <div class="cart-checkout-footer" id="im-cart-footer" style="display:none;">
+                                <div class="cart-total-row">
+                                    <span>Estimated Bill Total:</span>
+                                    <span id="im-cart-total" class="font-bold">₹0.00</span>
+                                </div>
+                                <button id="btn-im-checkout" class="btn btn-success w-full" onclick="checkoutInstamart()">💳 Place COD Order (Test)</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 3: SWIGGY FOOD -->
+                <section id="view-food" class="view-section">
+                    <div class="grid-layout">
+                        <!-- Restaurant Explorer -->
+                        <div class="card col-span-2">
+                            <div class="card-header">
+                                <h2>Swiggy Food Search</h2>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group col-span-2">
+                                     <label for="food-search-input">Craving something?</label>
+                                     <div style="display: flex; gap: 8px; align-items: center;">
+                                         <input type="text" id="food-search-input" class="form-input" style="flex-grow: 1;" placeholder="Search restaurant name, cuisine, or dish (e.g. Biryani, Pizza)..." onkeydown="if(event.key === 'Enter') searchFoodRestaurants()">
+                                         <button id="btn-food-voice" class="btn btn-secondary" onclick="toggleSearchVoice('food-search-input', 'btn-food-voice')" style="padding: 10px;" title="Voice Search">🎙️</button>
+                                     </div>
+                                 </div>
+                                <div class="form-group">
+                                    <label>&nbsp;</label>
+                                    <button id="btn-food-search" class="btn btn-primary w-full" onclick="searchFoodRestaurants()">🔍 Find Restaurants</button>
+                                </div>
+                            </div>
+
+                            <div class="search-results-wrapper">
+                                <h3>Discovery Results</h3>
+                                <div id="food-restaurants-results" class="restaurant-list">
+                                    <p class="text-muted">Search for restaurants or cuisines nearby.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Food Menu & Active Restaurant -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2 id="food-menu-title">Restaurant Menu</h2>
+                            </div>
+                            <div class="menu-container" id="food-menu-items">
+                                <p class="text-muted text-center" style="padding: 20px;">Select a restaurant to view its menu.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 4: DINEOUT -->
+                <section id="view-dineout" class="view-section">
+                    <div class="grid-layout">
+                        <!-- Restaurant discovery -->
+                        <div class="card col-span-2">
+                            <div class="card-header">
+                                <h2>Discover Dineout Restaurants</h2>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group col-span-2">
+                                     <label for="dineout-search-input">Restaurant or Locality</label>
+                                     <div style="display: flex; gap: 8px; align-items: center;">
+                                         <input type="text" id="dineout-search-input" class="form-input" style="flex-grow: 1;" placeholder="e.g. Romantic Italian in Indiranagar, Buffet in Koramangala..." onkeydown="if(event.key === 'Enter') searchDineoutRestaurants()">
+                                         <button id="btn-dineout-voice" class="btn btn-secondary" onclick="toggleSearchVoice('dineout-search-input', 'btn-dineout-voice')" style="padding: 10px;" title="Voice Search">🎙️</button>
+                                     </div>
+                                 </div>
+                                 <div class="form-group">
+                                     <label>&nbsp;</label>
+                                     <button id="btn-dineout-search" class="btn btn-primary w-full" onclick="searchDineoutRestaurants()">🔍 Discover Places</button>
+                                 </div>
+                            </div>
+
+                            <div class="search-results-wrapper">
+                                <h3>Nearby Offers & Dining Spots</h3>
+                                <div id="dineout-restaurants-results" class="dineout-list">
+                                    <p class="text-muted">Enter a search query to search tables.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Slot Checker & Booking Form -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Check Availability & Book</h2>
+                            </div>
+                            <div class="booking-flow" id="dineout-booking-flow">
+                                <div class="form-group">
+                                    <label for="dineout-date-input">Select Date</label>
+                                    <input type="date" id="dineout-date-input" class="form-input">
+                                </div>
+                                <button id="btn-check-slots" class="btn btn-secondary w-full" style="margin-top: 10px;" onclick="checkSlots()">📅 Fetch Available Slots</button>
+                                
+                                <hr class="divider">
+                                
+                                <div id="slots-options-container" style="margin-bottom:15px;">
+                                    <p class="text-muted text-center">No restaurant selected yet.</p>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="dineout-guests">Guests</label>
+                                    <input type="number" id="dineout-guests" class="form-input" value="2" min="1">
+                                </div>
+                                
+                                <button id="btn-book-table" class="btn btn-success w-full" style="margin-top: 15px;" onclick="bookTable()" disabled>🎟️ Book Free Reservation</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 5: RECEIPT WORKFLOW ORCHESTRATOR -->
+                <section id="view-orchestrator" class="view-section">
+                    <div class="grid-layout">
+                        <!-- Receipt Uploader -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Orchestrate Receipt Processing</h2>
+                            </div>
+                            <div class="orchestrator-uploader" style="padding: 20px; text-align: center;">
+                                <div class="upload-zone" id="upload-zone">
+                                    <span style="font-size: 48px;">📄</span>
+                                    <p>Drag & Drop your receipt here or</p>
+                                    <input type="file" id="receipt-file-input" style="display:none;" accept="image/*">
+                                    <button class="btn btn-primary" onclick="document.getElementById('receipt-file-input').click()">Browse Files</button>
+                                </div>
+                                <div id="selected-file-name" style="margin-top:10px; font-weight: 500;" class="text-info"></div>
+                                <button id="btn-trigger-orchestrator" class="btn btn-success w-full" style="margin-top: 20px;" onclick="uploadAndProcessReceipt()">🚀 Trigger LangGraph Pipeline</button>
+                            </div>
+                        </div>
+
+                        <!-- Execution Output Logs -->
+                        <div class="card col-span-2">
+                            <div class="card-header">
+                                <h2>LangGraph Engine Output Details</h2>
+                                <span class="badge" id="workflow-badge">Idle</span>
+                            </div>
+                            <div class="terminal-logs" id="orchestrator-logs">
+                                <p class="text-muted">// Pipeline execution logs will print here in real-time...</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 6: GROCERY AUTOPILOT AGENT -->
+                <section id="view-agent" class="view-section">
+                    <div class="grid-layout">
+                        <!-- Chat Pane -->
+                        <div class="card col-span-2" style="height: 520px; display: flex; flex-direction: column;">
+                            <div class="card-header">
+                                <h2>Talk to Grocery Autopilot</h2>
+                                <span class="badge" style="background-color: var(--primary-glow); color: var(--primary);">Agent Active</span>
+                            </div>
+                            
+                            <!-- Messages Area -->
+                            <div id="chat-messages-container" style="flex-grow: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--border-glass); border-radius: 10px; background-color: rgba(0,0,0,0.2); margin-bottom: 15px;">
+                                <div class="chat-bubble bot-bubble">
+                                    <strong>🤖 Autopilot:</strong> Hello! I am your AI grocery assistant. Ask me questions about what you need to buy this weekend, what is running out next week, or tell me to "add milk to my cart". How can I help you today?
+                                </div>
+                            </div>
+                            
+                            <!-- Suggested Prompts Chips -->
+                            <div id="chat-suggested-chips" class="suggested-chips-container" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                                <button class="btn btn-sm btn-secondary" onclick="fillAndSendChat('What should I buy this weekend?')">💡 What to buy this weekend?</button>
+                                <button class="btn btn-sm btn-secondary" onclick="fillAndSendChat('What am I running out of soon?')">💡 Running out soon?</button>
+                                <button class="btn btn-sm btn-secondary" onclick="fillAndSendChat('Can I skip shopping this week?')">💡 Can I skip this week?</button>
+                                <button class="btn btn-sm btn-secondary" onclick="fillAndSendChat('Add milk and eggs to my cart')">🛒 Refill milk & eggs</button>
+                            </div>
+                            
+                            <!-- Input Box -->
+                            <div style="display: flex; gap: 10px; align-items: center;">
+                                <input type="text" id="chat-user-input" class="form-input" style="flex-grow: 1;" placeholder="Ask Autopilot or request to add items to cart..." onkeydown="if(event.key === 'Enter') sendAgentMessage()">
+                                <button id="btn-chat-voice" class="btn btn-secondary" onclick="toggleSearchVoice('chat-user-input', 'btn-chat-voice')" style="padding: 10px;" title="Voice Control">🎙️</button>
+                                <button id="btn-chat-send" class="btn btn-primary" onclick="sendAgentMessage()">Send 🚀</button>
+                            </div>
+                        </div>
+
+                        <!-- Side panel for Info/Cart Status & Substitution Settings -->
+                        <div style="display: flex; flex-direction: column; gap: 20px;">
+                            <div class="card" style="height: 310px;">
+                                <div class="card-header">
+                                    <h2>Autopilot Insights</h2>
+                                </div>
+                                <div style="font-size: 13px; line-height: 1.6; display: flex; flex-direction: column; gap: 10px;">
+                                    <p class="text-muted">The Grocery Autopilot connects to your PostgreSQL database, reads your grocery purchase frequency, and calculates when your items will expire.</p>
+                                    <hr class="divider" style="margin: 8px 0;">
+                                    <div style="font-weight: 600; font-size: 14px;">⚡ Suggested Commands:</div>
+                                    <ul style="padding-left: 16px; margin: 0; color: var(--text-secondary);">
+                                        <li>"What am I running out of next week?"</li>
+                                        <li>"What will I need next month?"</li>
+                                        <li>"Add running out items to cart"</li>
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <div class="card" style="height: 190px;">
+                                <div class="card-header">
+                                    <h2>Substitution Rules</h2>
+                                </div>
+                                <div style="font-size: 13px; display: flex; flex-direction: column; gap: 10px;">
+                                    <p class="text-muted">If an Instamart item is unavailable, specify the fallback rule:</p>
+                                    <div class="form-group">
+                                        <select id="sub-pref-select" class="form-select" onchange="saveSubstitutionPreferences()">
+                                            <option value="organic">Prefer organic alternatives</option>
+                                            <option value="brand">Always substitute equivalent brand</option>
+                                            <option value="ask">Ask me before substituting</option>
+                                            <option value="none">Do not substitute (fail item)</option>
+                                        </select>
+                                    </div>
+                                    <span id="sub-pref-status" class="text-info" style="font-size: 11px; display: none;">Saving preferences...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW 7: DIET ASSISTANT AGENT -->
+                <section id="view-diet" class="view-section">
+                    <!-- Top control bar card -->
+                    <div class="card" style="margin-bottom: 20px;">
+                        <div class="diet-top-bar">
+                            <div class="form-group">
+                                <label for="diet-address-select">Delivery Address</label>
+                                <select id="diet-address-select" class="form-select">
+                                    <option value="">-- Select Address --</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="diet-type-select">Diet Type</label>
+                                <select id="diet-type-select" class="form-select">
+                                    <option value="Balanced">Balanced</option>
+                                    <option value="Keto">Keto (Low Carb, High Fat)</option>
+                                    <option value="Vegan">Vegan (100% Plant-Based)</option>
+                                    <option value="Vegetarian">Vegetarian</option>
+                                    <option value="Low-Carb">Low-Carb</option>
+                                    <option value="High-Protein">High-Protein</option>
+                                    <option value="Paleo">Paleo</option>
+                                    <option value="Mediterranean">Mediterranean</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="diet-calories-input">Calorie Goal</label>
+                                <input type="text" id="diet-calories-input" class="form-input" placeholder="e.g. 2000 kcal" value="2000 kcal">
+                            </div>
+                            <div class="form-group">
+                                <label for="diet-restrictions-input">Allergies & Restrictions</label>
+                                <input type="text" id="diet-restrictions-input" class="form-input" placeholder="e.g. no peanuts, no dairy">
+                            </div>
+                            <button id="btn-generate-diet" class="btn btn-primary" onclick="generateDietPlan()">🥗 Generate Diet Plan</button>
+                        </div>
+                        
+                        <!-- Macro Tracker Row -->
+                        <div id="diet-macro-tracker-row" style="display: none; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-glass); justify-content: space-between; align-items: center; display: flex; flex-wrap: wrap; gap: 15px;">
+                            <div style="font-weight: 600; font-size: 14px; color: var(--text-primary);">🎯 Daily Macro Targets vs. Cart Selection:</div>
+                            <div style="display: flex; gap: 20px; flex-grow: 1; justify-content: flex-end;">
+                                <div style="display: flex; flex-direction: column; align-items: center;">
+                                    <span style="font-size: 11px; color: var(--text-secondary); font-weight: 500;">Calories</span>
+                                    <div style="width: 120px; height: 8px; background-color: var(--border-glass); border-radius: 4px; overflow: hidden; margin-top: 4px;">
+                                        <div id="macro-calories-progress" style="width: 0%; height: 100%; background: var(--primary); transition: width 0.3s;"></div>
+                                    </div>
+                                    <span id="macro-calories-text" style="font-size: 11px; font-weight: 700; margin-top: 4px;">0 / 2000 kcal</span>
+                                </div>
+                                <div style="display: flex; flex-direction: column; align-items: center;">
+                                    <span style="font-size: 11px; color: var(--text-secondary); font-weight: 500;">Protein</span>
+                                    <div style="width: 100px; height: 8px; background-color: var(--border-glass); border-radius: 4px; overflow: hidden; margin-top: 4px;">
+                                        <div id="macro-protein-progress" style="width: 0%; height: 100%; background: var(--secondary); transition: width 0.3s;"></div>
+                                    </div>
+                                    <span id="macro-protein-text" style="font-size: 11px; font-weight: 700; margin-top: 4px;">0g</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Main grid area below top control bar -->
+                    <div class="grid-layout">
+                        <!-- Left Workspace: Meal Planner & Conversational adjustment chat -->
+                        <div class="col-span-2" style="display: flex; flex-direction: column; gap: 20px;">
+                            <!-- Meal Planner Card -->
+                            <div class="card">
+                                <div class="card-header">
+                                    <h2>Your Weekly Meal Plan</h2>
+                                    <span class="badge" id="diet-loading-badge" style="display:none; background-color: var(--primary-glow); color: var(--primary);">Generating...</span>
+                                </div>
+                                <div id="diet-plan-summary" style="font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); margin-bottom: 10px;">
+                                    Your meal plan summary will appear here. Configure your goals above and click generate to start!
+                                </div>
+                                
+                                <div class="diet-days-grid" id="diet-days-container">
+                                    <!-- Day selector pills will render here -->
+                                </div>
+
+                                <div id="diet-meals-detail-container" class="diet-meals-container" style="display: none;">
+                                    <!-- 4 Cards: Breakfast, Lunch, Dinner, Snack will render here -->
+                                </div>
+                            </div>
+
+                            <!-- Conversational Tuning Chat Card -->
+                            <div class="card" style="display: flex; flex-direction: column; gap: 10px;">
+                                <div class="card-header">
+                                    <h2>Tuning Assistant Chat</h2>
+                                    <p class="subtitle" style="margin-top: 2px; font-size: 11px;">Ask the agent to swap ingredients, change meals, or customize specific days</p>
+                                </div>
+                                <div id="diet-chat-container" style="height: 160px; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border-glass); border-radius: 10px; background-color: rgba(0,0,0,0.2);">
+                                    <div class="chat-bubble bot-bubble" style="font-size: 12px; padding: 6px 10px;">
+                                        <strong>🥗 Assistant:</strong> Setup your goals and click generate, or tell me here if you'd like to adjust any meals.
+                                    </div>
+                                </div>
+                                 <div style="display: flex; gap: 8px; align-items: center;">
+                                     <input type="text" id="diet-chat-input" class="form-input" style="flex-grow: 1; font-size: 13px;" placeholder="e.g. Swap dinner on Day 3 with a vegetarian salad..." onkeydown="if(event.key === 'Enter') sendDietChatMessage()">
+                                     <button id="btn-diet-chat-voice" class="btn btn-secondary" onclick="toggleSearchVoice('diet-chat-input', 'btn-diet-chat-voice')" style="padding: 10px;" title="Voice Control">🎙️</button>
+                                     <button class="btn btn-secondary" onclick="sendDietChatMessage()">Send 🚀</button>
+                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Workspace: Grocery list & prepared suggestions -->
+                        <div style="display: flex; flex-direction: column; gap: 20px;">
+                            <!-- Groceries Checklist -->
+                            <div class="card">
+                                <div class="card-header">
+                                    <h2>🛒 Instamart Ingredients</h2>
+                                    <button id="btn-add-diet-groceries" class="btn btn-sm btn-success" onclick="addSelectedDietGroceries()" disabled>Add Selected</button>
+                                </div>
+                                <div class="shopping-checklist" id="diet-groceries-list" style="max-height: 250px; overflow-y: auto;">
+                                    <p class="text-muted text-center" style="padding: 15px;">No ingredients suggested yet.</p>
+                                </div>
+                            </div>
+
+                            <!-- Swiggy Food dishes -->
+                            <div class="card">
+                                <div class="card-header">
+                                    <h2>🍔 Swiggy Food Suggestions</h2>
+                                    <button id="btn-add-diet-meals" class="btn btn-sm btn-primary" onclick="addSelectedDietMeals()" disabled>Add Selected</button>
+                                </div>
+                                <div class="shopping-checklist" id="diet-meals-list" style="max-height: 250px; overflow-y: auto;">
+                                    <p class="text-muted text-center" style="padding: 15px;">No restaurant dishes suggested yet.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Recipe & Swap Modal -->
+    <div id="recipe-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(40, 44, 63, 0.6); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(4px);">
+        <div class="card" style="width: 90%; max-width: 600px; max-height: 85%; overflow-y: auto; box-shadow: 0 10px 30px rgba(40,44,63,0.15); border: 1px solid var(--border-glass); background: #ffffff;">
+            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-glass); padding-bottom: 12px;">
+                <h2 id="recipe-modal-title" style="color: var(--text-primary);">Meal Details</h2>
+                <button class="btn btn-sm btn-secondary" onclick="closeRecipeModal()" style="font-size: 14px; padding: 4px 8px;">✕</button>
+            </div>
+            <div style="font-size: 14.5px; line-height: 1.6; display: flex; flex-direction: column; gap: 15px; padding-top: 15px; color: var(--text-secondary);">
+                <!-- Macro Badges -->
+                <div style="display: flex; justify-content: space-between; background-color: #f4f5f7; padding: 12px; border-radius: 10px;">
+                    <div>⏱️ <strong>Prep:</strong> <span id="recipe-prep" style="font-weight:600; color: var(--text-primary);">-</span></div>
+                    <div>🍳 <strong>Cook:</strong> <span id="recipe-cook" style="font-weight:600; color: var(--text-primary);">-</span></div>
+                    <div>🔥 <strong>Calories:</strong> <span id="recipe-cals" style="font-weight:600; color: var(--primary);">-</span></div>
+                </div>
+                <div style="display: flex; gap: 10px; justify-content: space-around; background-color: rgba(96,178,70,0.06); border: 1px solid rgba(96,178,70,0.15); padding: 10px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--secondary);">
+                    <div>💪 Protein: <span id="recipe-protein">-</span></div>
+                    <div>🍞 Carbs: <span id="recipe-carbs">-</span></div>
+                    <div>🥑 Fat: <span id="recipe-fat">-</span></div>
+                </div>
+                
+                <!-- Ingredients -->
+                <div>
+                    <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">📋 Ingredients</h3>
+                    <ul id="recipe-ingredients" style="padding-left: 20px; font-size: 13.5px; display: flex; flex-direction: column; gap: 4px;"></ul>
+                </div>
+                
+                <!-- Instructions -->
+                <div>
+                    <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">🔪 Preparation Steps</h3>
+                    <ol id="recipe-instructions" style="padding-left: 20px; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px;"></ol>
+                </div>
+                
+                <hr class="divider" style="margin: 10px 0;">
+                
+                <!-- Swap Options -->
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary);">🔄 Swap for another meal?</h3>
+                        <button id="btn-load-swaps" class="btn btn-sm btn-primary" onclick="loadMealSwaps()">Get Alternatives</button>
+                    </div>
+                    <div id="recipe-swaps-loading" style="display:none;" class="text-muted text-center">Finding alternative meals...</div>
+                    <div id="recipe-swaps-list" style="display: flex; flex-direction: column; gap: 8px;">
+                        <!-- Swap alternatives will render here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script loading -->
+    <script src="/static/app.js?v=2.0"></script>
+</body>
+</html>
